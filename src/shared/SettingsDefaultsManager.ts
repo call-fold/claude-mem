@@ -66,6 +66,8 @@ export interface SettingsDefaults {
   CLAUDE_MEM_CHROMA_API_KEY: string;
   CLAUDE_MEM_CHROMA_TENANT: string;
   CLAUDE_MEM_CHROMA_DATABASE: string;
+  // Memory Retention
+  CLAUDE_MEM_MEMORY_RETENTION_DAYS: string;  // Number of days before memories expire (0 = never)
 }
 
 export class SettingsDefaultsManager {
@@ -126,6 +128,8 @@ export class SettingsDefaultsManager {
     CLAUDE_MEM_CHROMA_API_KEY: '',
     CLAUDE_MEM_CHROMA_TENANT: 'default_tenant',
     CLAUDE_MEM_CHROMA_DATABASE: 'default_database',
+    // Memory Retention
+    CLAUDE_MEM_MEMORY_RETENTION_DAYS: '0',  // 0 = never expire
   };
 
   /**
