@@ -120,6 +120,10 @@ import { MemoryRoutes } from './worker/http/routes/MemoryRoutes.js';
 // Process management for zombie cleanup (Issue #737)
 import { startOrphanReaper, reapOrphanedProcesses, getProcessBySession, ensureProcessExit } from './worker/ProcessRegistry.js';
 
+// Memory expiration
+import { setRetentionDays } from './sqlite/RetentionConfig.js';
+import { deleteExpiredMemories } from './sqlite/MemoryExpirationService.js';
+
 /**
  * Build JSON status output for hook framework communication.
  * This is a pure function extracted for testability.
@@ -180,6 +184,9 @@ export class WorkerService {
 
   // Stale session reaper interval (Issue #1168)
   private staleSessionReaperInterval: ReturnType<typeof setInterval> | null = null;
+
+  // Memory expiration cleanup interval
+  private memoryExpirationInterval: ReturnType<typeof setInterval> | null = null;
 
   // AI interaction tracking for health endpoint
   private lastAiInteraction: {
@@ -392,6 +399,13 @@ export class WorkerService {
       ModeManager.getInstance().loadMode(modeId);
       logger.info('SYSTEM', `Mode loaded: ${modeId}`);
 
+      // Configure memory retention (0 = never expire)
+      const retentionDays = parseInt(settings.CLAUDE_MEM_MEMORY_RETENTION_DAYS ?? '0', 10) || 0;
+      setRetentionDays(retentionDays);
+      if (retentionDays > 0) {
+        logger.info('SYSTEM', `Memory retention configured: ${retentionDays} days`);
+      }
+
       await this.dbManager.initialize();
 
       // Reset any messages that were processing when worker died
@@ -468,6 +482,21 @@ export class WorkerService {
           logger.error('SYSTEM', 'Stale session reaper error', { error: e instanceof Error ? e.message : String(e) });
         }
       }, 2 * 60 * 1000);
+
+      // Run memory expiration cleanup on startup, then every 24 hours
+      if (retentionDays > 0) {
+        const runExpirationCleanup = () => {
+          try {
+            const db = this.dbManager.getSessionStore().db;
+            deleteExpiredMemories(db);
+          } catch (e) {
+            logger.error('SYSTEM', 'Memory expiration cleanup error', { error: e instanceof Error ? e.message : String(e) });
+          }
+        };
+        runExpirationCleanup();
+        this.memoryExpirationInterval = setInterval(runExpirationCleanup, 24 * 60 * 60 * 1000);
+        logger.info('SYSTEM', 'Started memory expiration cleanup (runs every 24 hours)');
+      }
 
       // Auto-recover orphaned queues (fire-and-forget with error logging)
       this.processPendingQueues(50).then(result => {
@@ -831,6 +860,12 @@ export class WorkerService {
     if (this.stopOrphanReaper) {
       this.stopOrphanReaper();
       this.stopOrphanReaper = null;
+    }
+
+    // Stop memory expiration interval
+    if (this.memoryExpirationInterval) {
+      clearInterval(this.memoryExpirationInterval);
+      this.memoryExpirationInterval = null;
     }
 
     // Stop stale session reaper (Issue #1168)

@@ -500,6 +500,30 @@ export const migration007: Migration = {
 
 
 /**
+ * Migration 008 - Add expires_at_epoch for natural memory expiration
+ * Adds optional expiry timestamp to observations and session_summaries.
+ * NULL = never expires. Non-null = expires at that millisecond epoch.
+ */
+export const migration008: Migration = {
+  version: 8,
+  up: (db: Database) => {
+    db.run(`ALTER TABLE observations ADD COLUMN expires_at_epoch INTEGER`);
+    db.run(`ALTER TABLE session_summaries ADD COLUMN expires_at_epoch INTEGER`);
+
+    db.run(`CREATE INDEX IF NOT EXISTS idx_observations_expires ON observations(expires_at_epoch)`);
+    db.run(`CREATE INDEX IF NOT EXISTS idx_session_summaries_expires ON session_summaries(expires_at_epoch)`);
+
+    console.log('✅ Added expires_at_epoch columns for natural memory expiration');
+  },
+
+  down: (_db: Database) => {
+    console.log('⚠️  Warning: SQLite ALTER TABLE DROP COLUMN not fully supported');
+    console.log('⚠️  To rollback, manually recreate the observations and session_summaries tables');
+  }
+};
+
+
+/**
  * All migrations in order
  */
 export const migrations: Migration[] = [
@@ -509,5 +533,6 @@ export const migrations: Migration[] = [
   migration004,
   migration005,
   migration006,
-  migration007
+  migration007,
+  migration008
 ];

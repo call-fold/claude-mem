@@ -3,6 +3,7 @@
  */
 import type { Database } from 'bun:sqlite';
 import { logger } from '../../../utils/logger.js';
+import { computeExpiresAtEpoch } from '../RetentionConfig.js';
 import type { SummaryInput, StoreSummaryResult } from './types.js';
 
 /**
@@ -29,12 +30,14 @@ export function storeSummary(
   // Use override timestamp if provided (for processing backlog messages with original timestamps)
   const timestampEpoch = overrideTimestampEpoch ?? Date.now();
   const timestampIso = new Date(timestampEpoch).toISOString();
+  const expiresAtEpoch = computeExpiresAtEpoch(timestampEpoch);
 
   const stmt = db.prepare(`
     INSERT INTO session_summaries
     (memory_session_id, project, request, investigated, learned, completed,
-     next_steps, notes, prompt_number, discovery_tokens, created_at, created_at_epoch)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     next_steps, notes, prompt_number, discovery_tokens, created_at, created_at_epoch,
+     expires_at_epoch)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   const result = stmt.run(
@@ -49,7 +52,8 @@ export function storeSummary(
     promptNumber || null,
     discoveryTokens,
     timestampIso,
-    timestampEpoch
+    timestampEpoch,
+    expiresAtEpoch
   );
 
   return {
